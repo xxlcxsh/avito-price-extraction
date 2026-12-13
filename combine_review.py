@@ -53,7 +53,7 @@ def main():
         if path.exists():
             docs[filename] = read_scores(path, c, r)
     variants = {"reference": stack}
-    weighted_models = []
+    weighted_models = {}
     for filename in candidate_sources:
         if filename not in docs:
             continue
@@ -69,19 +69,28 @@ def main():
         weight = select_weights(c[0], r[0], stack[0], scores[0], np.linspace(0, .6, 13))
         print(f"Weights for {filename}", weight, flush=True)
         variants[filename] = tuple(mix(a, b, x, y, weight) for a, b, x, y in zip(c, r, stack, scores))
-        weighted_models.append(scores)
+        weighted_models[filename] = scores
         if filename == "span-scores":
             pooled = tuple(pool_surface(b, s) for b, s in zip(r, scores, strict=True))
             variants["span pooled"] = tuple(0.5 * x + 0.5 * y for x, y in zip(stack, pooled, strict=True))
             variants["span fixed mix"] = tuple(0.5 * x + 0.5 * y for x, y in zip(stack, scores, strict=True))
-    if weighted_models:
-        extended = []
+    def stacked(names):
         gates = docs.get("text-gate", [{} for _ in c])
+        extended = []
         for i, (row, old, points, gate) in enumerate(zip(r, stack, classic, gates, strict=True)):
             gate_columns = [repeat_dialogues(row, s) for s in gate.values()]
-            supplemental = [extra[i] for extra in weighted_models]
+            supplemental = [weighted_models[name][i] for name in names]
             extended.append(np.column_stack((points, old, *supplemental, *gate_columns)))
-        variants["joint stacking"] = stack_scores(c, r, extended)
+        return stack_scores(c, r, extended)
+
+    legacy = ("joint-scores", "decoder-scores", "span-scores")
+    have_legacy = all(name in weighted_models for name in legacy) and "text-gate" in docs
+    if weighted_models:
+        variants["joint stacking"] = stacked(weighted_models)
+    if have_legacy:
+        variants["recorded stack"] = (
+            variants["joint stacking"] if tuple(weighted_models) == legacy else stacked(legacy)
+        )
     results = {}
     for name, result in variants.items():
         picks = tuple(best_candidates(row, s) for row, s in zip(r, result, strict=True))
@@ -104,6 +113,13 @@ def main():
         for i, chats in enumerate(c)
     )
     report("Val selected by vertical", c[1], results["selected by vertical"][1])
+    if have_legacy:
+        results["recorded 0.8877"] = tuple(
+            np.asarray([results["span-scores" if chat.vertical == "Services" else "recorded stack"][i][j]
+                        for j, chat in enumerate(chats)])
+            for i, chats in enumerate(c)
+        )
+        report("Val recorded 0.8877", c[1], results["recorded 0.8877"][1])
     if args.variant and args.variant not in results:
         parser.error(f"Variant {args.variant!r} is unavailable")
     winner = args.variant or max(results, key=lambda key: evaluate(c[1], results[key][1])[0])
