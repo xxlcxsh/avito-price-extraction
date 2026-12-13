@@ -1,0 +1,6 @@
+*.csv
+*.csv.tmp
+.av-cache/
+__pycache__/
+.venv/
+*.pyc
