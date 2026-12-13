@@ -13,6 +13,7 @@ MODEL = "cointegrated/rubert-tiny2"
 REVISIONS = {
     MODEL: "e8ed3b0c8bbf4fb6984c3de043bf7d2f4e5969ae",
     "ai-forever/ruBert-base": "5d5ff77c00c76b9304231b49567d102c8151f53e",
+    "DeepPavlov/rubert-base-cased-sentence": "78b5122d6365337dd4114281b0d08cd1edbb3bc8",
 }
 SEED = 2026
 
