@@ -1,5 +1,7 @@
 *.csv
 *.csv.tmp
+*.npz
+*.npz.tmp
 .av-cache/
 __pycache__/
 .venv/

@@ -197,6 +197,8 @@ def main():
     parser.add_argument("--data-dir", type=Path, default=Path("."))
     parser.add_argument("--output", type=Path, default=Path("answer.csv"))
     parser.add_argument("--models", choices=("all", "classic", "bert", "rank"), default="all")
+    parser.add_argument("--rank-only", action="store_true", help="Skip the classic branch in rank mode")
+    parser.add_argument("--save-scores", type=Path, help="Save candidate scores for local model comparisons")
     parser.add_argument("--checkpoint", default=MODEL)
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=96)
@@ -214,9 +216,11 @@ def main():
     test = load_chats(args.data_dir / "test.csv")
     train_rows, val_rows, test_rows = ([candidates(c) for c in split] for split in (train, val, test))
     print(f"Candidate coverage train={coverage(train, train_rows)} val={coverage(val, val_rows)}", flush=True)
+    if args.rank_only and args.models != "rank":
+        parser.error("--rank-only requires --models rank")
     names = {
         "all": ("classic", "bert"),
-        "rank": ("classic", "rank"),
+        "rank": ("rank",) if args.rank_only else ("classic", "rank"),
     }.get(args.models, (args.models,))
     val_examples, _ = flatten(val, val_rows)
     test_examples, _ = flatten(test, test_rows)
@@ -246,7 +250,13 @@ def main():
         val_scores["rank-ensemble"] = 0.60 * val_scores["rank"] + 0.40 * rank_ensemble[0]
         test_scores["rank-ensemble"] = 0.60 * test_scores["rank"] + 0.40 * rank_ensemble[1]
         thresholds["rank-ensemble"] = thresholds["rank"]
-        thresholds["rank-ensemble-blend"] = thresholds["rank-blend"]
+        if "classic" in names:
+            thresholds["rank-ensemble-blend"] = thresholds["rank-blend"]
+    if args.save_scores:
+        from ensemble import save_scores
+
+        save_scores(args.save_scores, (train, val, test), (train_rows, val_rows, test_rows),
+                    (oof, blends(val_scores), blends(test_scores)))
     quality = {}
     for name, scores in blends(val_scores).items():
         choices, confidence = best_candidates(val_rows, scores)
